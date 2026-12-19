@@ -1,0 +1,47 @@
+name: Autocura do testador (redisparo sem Claude, gratis, repo publico)
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"   # a cada 30 min, so leitura + 1 chamada de API se precisar; repo publico = minutos gratis ilimitados
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: autocura-testador
+  cancel-in-progress: false
+
+jobs:
+  checar_e_redisparar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ver a rodada mais recente do testador_continuo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          REPO="lucianatimnordeste-gif/migo-testes-automatizados"
+          ULTIMO=$(gh run list --repo "$REPO" --workflow testador_continuo.yml --limit 1 --json databaseId,status,updatedAt,createdAt -q '.[0]')
+          echo "ultimo: $ULTIMO"
+          STATUS=$(echo "$ULTIMO" | jq -r '.status')
+          ATUALIZADO=$(echo "$ULTIMO" | jq -r '.updatedAt')
+          ID=$(echo "$ULTIMO" | jq -r '.databaseId')
+          if [ "$STATUS" != "in_progress" ] && [ "$STATUS" != "queued" ]; then
+            echo "run $ID nao esta em andamento (status=$STATUS); nada a fazer, o schedule proprio do testador cuida do proximo disparo."
+            exit 0
+          fi
+          AGORA_EPOCH=$(date -u +%s)
+          ATUALIZADO_EPOCH=$(date -u -d "$ATUALIZADO" +%s)
+          MIN_PARADO=$(( (AGORA_EPOCH - ATUALIZADO_EPOCH) / 60 ))
+          echo "run $ID em $STATUS, sem atualizar ha $MIN_PARADO min"
+          if [ "$MIN_PARADO" -ge 90 ]; then
+            echo "preso ha $MIN_PARADO min (>=90): cancelando e redisparando, sem Claude, sem perder nada (o checkpoint do testador ja esta salvo em resultados/)."
+            gh run cancel "$ID" --repo "$REPO" || true
+            sleep 10
+            gh workflow run testador_continuo.yml --repo "$REPO" --ref main
+          else
+            echo "dentro do normal, nao mexo."
+          fi
