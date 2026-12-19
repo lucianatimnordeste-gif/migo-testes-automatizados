@@ -1,0 +1,5 @@
+# Testador de qualidade, rodada 1 (continuo, via site publicado)
+
+| Modulo | Aulas lidas | Falhas | Erros JS | Estado |
+|---|---|---|---|---|
+| m0 | 11 | 0 | 0 | OK |
