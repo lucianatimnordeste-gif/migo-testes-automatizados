@@ -1,0 +1,13 @@
+{
+ "rodada_atual": 2,
+ "limpas_seguidas": 1,
+ "historico": [
+  {
+   "rodada": 1,
+   "limpa": true,
+   "feitos": 66,
+   "falhou": 0,
+   "quando": "2026-12-19T23:03:33Z"
+  }
+ ]
+}
