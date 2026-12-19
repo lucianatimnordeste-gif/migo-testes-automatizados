@@ -27,8 +27,17 @@ def le_json(p, default):
     except Exception: return default
 
 def grava_json(p, obj):
+    # Item 4 da lista ranqueada (escrita atomica): grava em arquivo temporario no MESMO diretorio,
+    # fsync antes de fechar, so depois os.replace (atomico no mesmo filesystem). Isso impede que
+    # uma queda de energia/processo no meio da escrita deixe o progresso.json corrompido ou truncado,
+    # o que faria a rodada inteira ser perdida sem a gente saber ate a proxima falha estranha.
     os.makedirs(os.path.dirname(p), exist_ok=True)
-    json.dump(obj, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    tmp = p + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as fh:
+        json.dump(obj, fh, ensure_ascii=False, indent=1)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, p)
 
 def git(*args):
     return subprocess.run(['git', '-C', RAIZ] + list(args), capture_output=True, text=True)
@@ -44,7 +53,50 @@ def commit_e_push(msg):
             return
     print('AVISO: push falhou apos 3 tentativas para', msg, file=sys.stderr)
 
+RODADAS_PATH = os.path.join(RAIZ, 'resultados', 'testador_fase1_rodadas.json')
+FECHADA_PATH = os.path.join(RAIZ, 'resultados', 'FASE1_FECHADA.flag')
+
+if os.path.exists(FECHADA_PATH):
+    print('FASE 1 ja fechada (5 rodadas seguidas sem falha). Nada a fazer.', flush=True)
+    sys.exit(0)
+
+rodadas = le_json(RODADAS_PATH, {'rodada_atual': 1, 'limpas_seguidas': 0, 'historico': []})
 progresso = le_json(PROG_PATH, {'feitos': {}, 'falhou': {}})
+
+# Rodada completa (todos os 66 ids ja tentados nesta rodada)? Fecha a rodada ANTES de continuar.
+if len(progresso['feitos']) + len(progresso['falhou']) >= len(IDS):
+    limpa = (len(progresso['falhou']) == 0 and len(progresso['feitos']) == len(IDS))
+    rodadas['historico'].append({'rodada': rodadas['rodada_atual'], 'limpa': limpa,
+                                  'feitos': len(progresso['feitos']), 'falhou': len(progresso['falhou']),
+                                  'quando': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())})
+    rodadas['limpas_seguidas'] = (rodadas['limpas_seguidas'] + 1) if limpa else 0
+    if rodadas['limpas_seguidas'] >= 5:
+        grava_json(RODADAS_PATH, rodadas)
+        with open(FECHADA_PATH, 'w', encoding='utf-8') as fh:
+            fh.write('FASE 1 FECHADA: 5 rodadas seguidas sem falha, confirmado em %s (66 de 66 modulos, mobile+desktop)\n' %
+                      time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
+        git('add', 'resultados/testador_fase1_rodadas.json', 'resultados/FASE1_FECHADA.flag')
+        git('commit', '-q', '-m', 'FASE 1 FECHADA: 5 rodadas seguidas sem falha nos 66 modulos')
+        for _ in range(3):
+            git('pull', '-q', '--rebase', 'origin', 'main')
+            if git('push', '-q', 'origin', 'main').returncode == 0:
+                break
+        print('FASE 1 FECHADA: 5 rodadas limpas seguidas confirmadas (66 de 66).', flush=True)
+        sys.exit(0)
+    rodadas['rodada_atual'] += 1
+    progresso = {'feitos': {}, 'falhou': {}}
+    grava_json(PROG_PATH, progresso)
+    grava_json(RODADAS_PATH, rodadas)
+    git('add', 'resultados/testador_fase1_progresso.json', 'resultados/testador_fase1_rodadas.json')
+    ultima = rodadas['historico'][-1]
+    git('commit', '-q', '-m', 'rodada %d fechada (%s); iniciando rodada %d' % (ultima['rodada'], 'LIMPA' if limpa else 'COM FALHA', rodadas['rodada_atual']))
+    for _ in range(3):
+        git('pull', '-q', '--rebase', 'origin', 'main')
+        if git('push', '-q', 'origin', 'main').returncode == 0:
+            break
+    print('Rodada %d fechada (%s, limpas seguidas=%d). Iniciando rodada %d.' %
+          (ultima['rodada'], 'LIMPA' if limpa else 'COM FALHA', rodadas['limpas_seguidas'], rodadas['rodada_atual']), flush=True)
+
 inicio = time.time()
 parou_por_tempo = False
 
