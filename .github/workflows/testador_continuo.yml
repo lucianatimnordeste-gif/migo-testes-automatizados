@@ -1,0 +1,35 @@
+name: Testador continuo Fase 1 Migo (66 modulos, via site publicado)
+# Repo PUBLICO so para isto: minutos do GitHub Actions sao gratis ilimitados em repo publico (confirmado:
+# docs.github.com/en/billing/.../managing-billing-for-github-actions -> "Public repositories: Minutes remain free").
+# So tem aqui o script de teste (automacao, Playwright) e o resultado medido; nenhum material de aula, imagem,
+# audio ou dado do negocio. Roda o teste contra o site ja publicado, um modulo por vez, comitando o progresso.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '20 */2 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: testador-fase1-continuo
+  cancel-in-progress: false
+jobs:
+  testar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Instalar o navegador de teste
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Configurar git para commitar o progresso
+        run: |
+          git config user.email "claude@estudio-ops"
+          git config user.name "Testador continuo (GitHub Actions)"
+      - name: Rodar o testador (checkpoint a cada modulo)
+        run: python3 roda.py https://migo-teste.pages.dev/index.html --limite-min 300
+      - name: Mostrar o estado final desta rodada
+        if: always()
+        run: cat resultados/testador_fase1_progresso.json 2>/dev/null || echo "sem progresso ainda"
