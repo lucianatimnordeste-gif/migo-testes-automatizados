@@ -3,3 +3,4 @@
 | Modulo | Aulas lidas | Falhas | Erros JS | Estado |
 |---|---|---|---|---|
 | m0 | 11 | 0 | 0 | OK |
+| m1 | 11 | 0 | 0 | OK |
