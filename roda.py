@@ -20,6 +20,7 @@ AQUI = os.path.join(RAIZ, 'testes')
 PROG_PATH = os.path.join(RAIZ, 'resultados', 'testador_fase1_progresso.json')
 MD_PATH = os.path.join(RAIZ, 'resultados', 'testador_fase1_rodada1.md')
 SCRIPT_TESTE = os.path.join(RAIZ, 'testes', 'testa_modulo.py')
+os.makedirs(os.path.join(RAIZ, 'resultados'), exist_ok=True)  # correcao 19/12: garantir a pasta ANTES de qualquer open() em MD_PATH ou PROG_PATH
 
 def le_json(p, default):
     try: return json.load(open(p, encoding='utf-8'))
