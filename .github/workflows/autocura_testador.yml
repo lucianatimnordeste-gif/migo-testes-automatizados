@@ -1,5 +1,12 @@
 name: Autocura do testador (redisparo sem Claude, gratis, repo publico)
-
+# 20/12/2026 06h13 Recife: corrigido o ponto cego achado ao vivo pela Lúh (ela perguntou "voce checou se os
+# vigias funcionam de verdade?"). Antes, este vigia so cuidava do caso "rodada travada rodando" (in_progress/
+# queued ha mais de 90 min) - se a rodada do testador_continuo ja tinha terminado (cancelada/sucesso/falha),
+# ele dizia "nada a fazer, o schedule proprio do testador cuida do proximo disparo" e confiava cegamente nisso.
+# Mas o schedule do GitHub (a cada 2h) pulou 3 horarios seguidos na madrugada de 20/12 (03h20, 05h20, 07h20 Z),
+# um comportamento conhecido do GitHub Actions (disparo agendado nao e garantido, pode atrasar ou ser pulado
+# sob carga) - e ninguem detectava esse segundo caso. Agora este vigia cobre os DOIS casos: rodada presa
+# rodando, E rodada ja terminada ha tempo demais sem uma nova ter comecado (o schedule nao disparou).
 on:
   schedule:
     - cron: "*/30 * * * *"   # a cada 30 min, so leitura + 1 chamada de API se precisar; repo publico = minutos gratis ilimitados
@@ -29,19 +36,28 @@ jobs:
           STATUS=$(echo "$ULTIMO" | jq -r '.status')
           ATUALIZADO=$(echo "$ULTIMO" | jq -r '.updatedAt')
           ID=$(echo "$ULTIMO" | jq -r '.databaseId')
-          if [ "$STATUS" != "in_progress" ] && [ "$STATUS" != "queued" ]; then
-            echo "run $ID nao esta em andamento (status=$STATUS); nada a fazer, o schedule proprio do testador cuida do proximo disparo."
-            exit 0
-          fi
           AGORA_EPOCH=$(date -u +%s)
           ATUALIZADO_EPOCH=$(date -u -d "$ATUALIZADO" +%s)
           MIN_PARADO=$(( (AGORA_EPOCH - ATUALIZADO_EPOCH) / 60 ))
-          echo "run $ID em $STATUS, sem atualizar ha $MIN_PARADO min"
-          if [ "$MIN_PARADO" -ge 90 ]; then
-            echo "preso ha $MIN_PARADO min (>=90): cancelando e redisparando, sem Claude, sem perder nada (o checkpoint do testador ja esta salvo em resultados/)."
-            gh run cancel "$ID" --repo "$REPO" || true
-            sleep 10
-            gh workflow run testador_continuo.yml --repo "$REPO" --ref main
+          if [ "$STATUS" == "in_progress" ] || [ "$STATUS" == "queued" ]; then
+            echo "run $ID em $STATUS, sem atualizar ha $MIN_PARADO min"
+            if [ "$MIN_PARADO" -ge 90 ]; then
+              echo "preso ha $MIN_PARADO min (>=90): cancelando e redisparando, sem Claude, sem perder nada (o checkpoint do testador ja esta salvo em resultados/)."
+              gh run cancel "$ID" --repo "$REPO" || true
+              sleep 10
+              gh workflow run testador_continuo.yml --repo "$REPO" --ref main
+            else
+              echo "dentro do normal (presa ha pouco tempo), nao mexo."
+            fi
           else
-            echo "dentro do normal, nao mexo."
+            echo "run $ID ja terminou (status=$STATUS) ha $MIN_PARADO min."
+            # CASO NOVO (20/12): o testador_continuo roda de 2 em 2 horas (120 min). Se ja passou 150 min
+            # (2h30, folga de 30 min pro schedule do proprio GitHub) sem NENHUMA rodada nova comecar, o
+            # schedule do GitHub pulou - nao espero mais, disparo eu mesmo.
+            if [ "$MIN_PARADO" -ge 150 ]; then
+              echo "terminou ha $MIN_PARADO min (>=150) e nenhuma rodada nova comecou: o schedule do testador foi pulado pelo GitHub. Disparando agora."
+              gh workflow run testador_continuo.yml --repo "$REPO" --ref main
+            else
+              echo "dentro do normal (o schedule de 2h do testador ainda tem tempo pra disparar sozinho), nao mexo."
+            fi
           fi
