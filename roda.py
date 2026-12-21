@@ -57,7 +57,7 @@ RODADAS_PATH = os.path.join(RAIZ, 'resultados', 'testador_fase1_rodadas.json')
 FECHADA_PATH = os.path.join(RAIZ, 'resultados', 'FASE1_FECHADA.flag')
 
 if os.path.exists(FECHADA_PATH):
-    print('FASE 1 ja fechada (5 rodadas seguidas sem falha). Nada a fazer.', flush=True)
+    print('FASE 1 ja fechada (3 rodadas seguidas sem falha). Nada a fazer.', flush=True)
     sys.exit(0)
 
 rodadas = le_json(RODADAS_PATH, {'rodada_atual': 1, 'limpas_seguidas': 0, 'historico': []})
@@ -70,18 +70,18 @@ if len(progresso['feitos']) + len(progresso['falhou']) >= len(IDS):
                                   'feitos': len(progresso['feitos']), 'falhou': len(progresso['falhou']),
                                   'quando': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())})
     rodadas['limpas_seguidas'] = (rodadas['limpas_seguidas'] + 1) if limpa else 0
-    if rodadas['limpas_seguidas'] >= 5:
+    if rodadas['limpas_seguidas'] >= 3:
         grava_json(RODADAS_PATH, rodadas)
         with open(FECHADA_PATH, 'w', encoding='utf-8') as fh:
-            fh.write('FASE 1 FECHADA: 5 rodadas seguidas sem falha, confirmado em %s (66 de 66 modulos, mobile+desktop)\n' %
+            fh.write('FASE 1 FECHADA: 3 rodadas seguidas sem falha, confirmado em %s (66 de 66 modulos, mobile+desktop) - decisao da Luh 21/12/2026, reduzido de 5 para 3\n' %
                       time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
         git('add', 'resultados/testador_fase1_rodadas.json', 'resultados/FASE1_FECHADA.flag')
-        git('commit', '-q', '-m', 'FASE 1 FECHADA: 5 rodadas seguidas sem falha nos 66 modulos')
+        git('commit', '-q', '-m', 'FASE 1 FECHADA: 3 rodadas seguidas sem falha nos 66 modulos (decisao Luh 21/12: 3 em vez de 5)')
         for _ in range(3):
             git('pull', '-q', '--rebase', 'origin', 'main')
             if git('push', '-q', 'origin', 'main').returncode == 0:
                 break
-        print('FASE 1 FECHADA: 5 rodadas limpas seguidas confirmadas (66 de 66).', flush=True)
+        print('FASE 1 FECHADA: 3 rodadas limpas seguidas confirmadas (66 de 66).', flush=True)
         sys.exit(0)
     rodadas['rodada_atual'] += 1
     progresso = {'feitos': {}, 'falhou': {}}

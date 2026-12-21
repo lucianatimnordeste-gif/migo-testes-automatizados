@@ -9,6 +9,7 @@ on:
     - cron: '20 */2 * * *'
 permissions:
   contents: write
+  actions: write
 concurrency:
   group: testador-fase1-continuo
   cancel-in-progress: false
@@ -18,18 +19,39 @@ jobs:
     timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
+      - name: Ja fechou? Para o agendamento e nao roda de novo
+        if: ${{ hashFiles('resultados/FASE1_FECHADA.flag') != '' }}
+        run: |
+          echo "FASE 1 ja fechada, desligando o agendamento deste workflow."
+          gh workflow disable "testador_continuo.yml" -R "$GITHUB_REPOSITORY"
+          exit 0
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/setup-python@v5
+        if: ${{ hashFiles('resultados/FASE1_FECHADA.flag') == '' }}
         with: { python-version: '3.12' }
       - name: Instalar o navegador de teste
+        if: ${{ hashFiles('resultados/FASE1_FECHADA.flag') == '' }}
         run: |
           pip install playwright
           python -m playwright install --with-deps chromium
       - name: Configurar git para commitar o progresso
+        if: ${{ hashFiles('resultados/FASE1_FECHADA.flag') == '' }}
         run: |
           git config user.email "claude@estudio-ops"
           git config user.name "Testador continuo (GitHub Actions)"
       - name: Rodar o testador (checkpoint a cada modulo)
+        if: ${{ hashFiles('resultados/FASE1_FECHADA.flag') == '' }}
         run: python3 roda.py https://migo-teste.pages.dev/index.html --limite-min 300
+      - name: Esta rodada fechou a Fase 1? Desliga o agendamento ja
+        if: always()
+        run: |
+          if [ -f resultados/FASE1_FECHADA.flag ]; then
+            echo "Fase 1 fechada nesta rodada, desligando o agendamento."
+            gh workflow disable "testador_continuo.yml" -R "$GITHUB_REPOSITORY"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Mostrar o estado final desta rodada
         if: always()
         run: cat resultados/testador_fase1_progresso.json 2>/dev/null || echo "sem progresso ainda"
